@@ -11,7 +11,7 @@ const CONFIG = {
 const S = {
   sid: "", name: "", grade: 0, ban: 0, preview: false, screen: "s1",
   target: "", marks: [], ev: "", quote: [], asked: [],
-  copied: false, sending: false, submitted: false, padletUrl: ""
+  copied: false, sending: false, submitted: false, again: false, padletUrl: ""
 };
 
 const SCREEN_STAGE = { s1: "pick", s2: "open", s3: "ev", s4: "write", s5: "wrap" };
@@ -349,7 +349,7 @@ function renderPick() {
 }
 
 function pickTarget(t, card) {
-  if (S.submitted) { toast("이미 제출했어. 바꾸려면 선생님께 말해 줘."); return; }
+  if (S.submitted) { toast("이미 제출했어. 고쳐서 다시 내려면 마무리 화면의 «고쳐서 다시 내기»를 눌러 줘."); return; }
   if (S.target && S.target !== t.id && (S.marks.length || FRAME_IDS.some(id => val(id)) || S.ev) &&
       !confirm("대상을 바꾸면 형광펜·빈칸·근거를 다시 골라야 해. 바꿀까?")) return;
   if (S.target !== t.id) { // 다른 대상의 빈칸·근거가 섞이지 않게 비운다(쓰기 칸 ①②는 학생 글이라 남긴다)
@@ -493,7 +493,8 @@ function renderSummary() {
   $("bodyCount").textContent = "내가 쓴 글 " + n + "자 (첫 줄 제외)" + (short ? " — " + TEXT.minChars + "자 이상 써 보자." : "");
   $("bodyCount").classList.toggle("warn", short);
   $("submitBtn").disabled = S.submitted || S.sending;
-  $("submitBtn").textContent = S.submitted ? "제출 완료" : "제출하고 복사하기";
+  $("submitBtn").textContent = S.submitted ? "제출 완료" : (S.again ? "다시 제출하고 복사하기" : "제출하고 복사하기");
+  $("fixBtn").hidden = !S.submitted;
   $("copyBtn").hidden = !S.submitted;
   renderPadlet();
 }
@@ -562,6 +563,17 @@ async function submitAll() {
   FRAME_IDS.concat(["w1", "w2"]).forEach(id => { $(id).readOnly = true; });
   renderSummary();
   $("outMsg").textContent = S.preview ? "미리보기라 저장하지 않았어." : (S.copied ? "제출했고 글도 복사했어! 패들렛에 붙여 넣어 줘." : "제출했어! 복사가 안 됐으니 «다시 복사»를 눌러 패들렛에 올려 줘.");
+}
+
+/* 2026-11-26 고쳐서 다시 내기(효니 쪽지: 낸 학생이 다시 낼 길이 없었다). 잠금만 풀고 쓴 글·고른 것은 화면에 그대로.
+ * 다시 제출하면 백엔드가 새 행을 최신 기록으로 본다. 제출 때 저장소를 지웠으니 다시 저장해 새로고침에도 남게 한다. */
+function unlockForFix() {
+  if (S.sending || !S.submitted) return;
+  S.submitted = false; S.again = true;
+  FRAME_IDS.concat(["w1", "w2"]).forEach(id => { $(id).readOnly = false; });
+  save();
+  renderSummary();
+  $("outMsg").textContent = "앞 단계로 돌아가 고친 뒤 «다시 제출하고 복사하기»를 눌러 줘. 새로 낸 글이 앞의 것을 대신해.";
 }
 
 async function copyText(text) {
@@ -688,6 +700,7 @@ function init() {
     toast(ok ? "복사했어! 패들렛에 붙여 넣어 줘." : "복사가 안 됐어. 글을 길게 눌러 직접 복사해 줘.");
   });
   $("submitBtn").addEventListener("click", submitAll);
+  $("fixBtn").addEventListener("click", unlockForFix);
   document.querySelectorAll(".hint-btn").forEach(b => b.addEventListener("click", () => {
     const h = $(b.dataset.hint);
     h.hidden = !h.hidden;
